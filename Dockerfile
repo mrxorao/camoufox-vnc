@@ -73,7 +73,8 @@ COPY entrypoint.sh /entrypoint.sh
 COPY launch-camoufox.py /launch-camoufox.py
 COPY launch-x11vnc.sh /launch-x11vnc.sh
 COPY extensions /opt/camoufox-extensions
-RUN chmod +x /entrypoint.sh /launch-x11vnc.sh /launch-camoufox.py
+RUN sed -i 's/\r$//' /entrypoint.sh /launch-x11vnc.sh /launch-camoufox.py && \
+    chmod +x /entrypoint.sh /launch-x11vnc.sh /launch-camoufox.py
 
 # Automatic noVNC redirect (direct entry without clicking "Connect")
 COPY novnc-index.html /usr/share/novnc/index.html
