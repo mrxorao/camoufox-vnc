@@ -1293,6 +1293,12 @@ def main():
             session_tabs = {}
             page_last_touch = {}
             page_containers = {}
+            focused_page = None
+            NO_FOCUS_ENDPOINTS = (
+                '/tabs', '/downloads', '/list_downloads', '/get_download',
+                '/get_text', '/wait', '/evaluate', '/cookies',
+                '/containers', '/containers/create', '/containers/proxy', '/containers/delete'
+            )
 
             while running:
                 try:
@@ -1413,9 +1419,12 @@ def main():
                                     curr_page = chosen_p
                                     active_tab_index = active_pages.index(curr_page)
 
-                        if curr_page != prev_page and endpoint not in ('/tabs', '/downloads', '/list_downloads', '/get_download'):
+                        if focused_page not in active_pages:
+                            focused_page = None
+                        if curr_page != focused_page and endpoint not in NO_FOCUS_ENDPOINTS:
                             try:
                                 curr_page.bring_to_front()
+                                focused_page = curr_page
                             except Exception:
                                 pass
                     except Exception as pe:
