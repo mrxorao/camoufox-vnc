@@ -63,6 +63,9 @@ RUN python3 -m camoufox fetch
 # Create profile, supervisor and Openbox config directories
 RUN mkdir -p /root/profile /data/downloads /var/log/supervisor /etc/supervisor/conf.d /etc/xdg/openbox /root/.config/openbox
 
+# Install xclip for instant Ctrl+V clipboard pasting of long texts
+RUN apt-get update && apt-get install -y --no-install-recommends xclip && rm -rf /var/lib/apt/lists/*
+
 # Copy Openbox config files
 COPY openbox-rc.xml /etc/xdg/openbox/rc.xml
 COPY openbox-rc.xml /root/.config/openbox/rc.xml

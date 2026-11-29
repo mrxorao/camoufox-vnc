@@ -1937,16 +1937,48 @@ def main():
 
                     elif endpoint == '/type':
                         selector = data.get('selector')
-                        text_val = data.get('text', '')
+                        text_val = str(data.get('text') or '')
                         action_timeout = int(data.get('timeout_ms') or data.get('timeout') or 8000)
+                        paste_param = data.get('paste')
+                        use_paste = bool(paste_param) if paste_param is not None else (len(text_val) > 150 or "\n" in text_val)
                         if not selector:
                             result_holder["http_status"] = 400
                             result_holder["payload"] = {"error": "Parameter 'selector' is required"}
+                        elif use_paste:
+                            loc = curr_page.locator(selector).first
+                            loc.click(timeout=action_timeout)
+                            if data.get('clear', True):
+                                curr_page.keyboard.press("Control+a")
+                                curr_page.keyboard.press("Backspace")
+                            import shutil, subprocess
+                            pasted_via = "insert_text"
+                            if shutil.which("xclip"):
+                                try:
+                                    env_x = dict(os.environ)
+                                    env_x.setdefault("DISPLAY", ":99")
+                                    subprocess.run(
+                                        ["xclip", "-selection", "clipboard"],
+                                        input=text_val.encode("utf-8"),
+                                        env=env_x,
+                                        stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL,
+                                        timeout=5,
+                                        check=True,
+                                    )
+                                    time.sleep(0.05)
+                                    curr_page.keyboard.press("Control+v")
+                                    pasted_via = "ctrl_v"
+                                except Exception as e_clip:
+                                    print(f"[Camoufox Paste Warning] xclip failed ({e_clip}), falling back to insert_text", flush=True)
+                                    curr_page.keyboard.insert_text(text_val)
+                            else:
+                                curr_page.keyboard.insert_text(text_val)
+                            result_holder["payload"] = {"status": "ok", "mode": "paste", "method": pasted_via, "chars": len(text_val)}
                         else:
                             if data.get('clear', True):
                                 curr_page.fill(selector, "", timeout=action_timeout)
                             curr_page.type(selector, text_val, delay=int(data.get('delay', 20)), timeout=action_timeout)
-                            result_holder["payload"] = {"status": "ok"}
+                            result_holder["payload"] = {"status": "ok", "mode": "type", "chars": len(text_val)}
 
                     elif endpoint == '/upload':
                         selector = data.get('selector')

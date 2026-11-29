@@ -229,6 +229,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             selector: { type: "string", description: "CSS selector of the field" },
             text: { type: "string", description: "Text to type" },
             clear_first: { type: "boolean", description: "Clear the field before typing" },
+            paste: { type: "boolean", description: "If true, pastes text instantly via real Ctrl+V clipboard (works on inputs, textareas, and contenteditable rich editors). If omitted, automatically pastes when text > 150 chars or contains newlines; pass false to force character-by-character typing." },
             timeout_ms: { type: "number", description: "Optional timeout in milliseconds when locating selector (default: 8000)" },
             ...TAB_ISOLATION_PROPS,
           },
@@ -666,13 +667,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           text: args.text,
           clear: args.clear_first ?? true,
         }, args);
+        if (args.paste !== undefined) payload.paste = Boolean(args.paste);
         if (args.timeout_ms !== undefined) payload.timeout_ms = Number(args.timeout_ms);
         const res = await sendCmd("/type", payload);
         if (res.error) {
           return { isError: true, content: [{ type: "text", text: `Type failed: ${res.error}` }] };
         }
+        const modeInfo = res.mode === "paste" ? `pasted (${res.method || "ctrl_v"}, ${res.chars ?? args.text.length} chars)` : "typed";
         return {
-          content: [{ type: "text", text: `⌨️ ${tabTag(res)}Text successfully typed into '${args.selector}'.` }],
+          content: [{ type: "text", text: `⌨️ ${tabTag(res)}Text successfully ${modeInfo} into '${args.selector}'.` }],
         };
       }
 
