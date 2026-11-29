@@ -178,6 +178,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "browse_get_text",
+        description: "Extract clean readable text (or HTML) from the page or a specific CSS selector, including Shadow DOM content. Preferred over browse_screenshot for reading articles, chat/AI responses, or long page content. Supports pagination via offset and max_chars.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            selector: { type: "string", description: "Optional CSS selector to extract text from a specific element (e.g. 'main', 'article', '.response'). Searches inside open Shadow DOM too. Omit for full page." },
+            format: { type: "string", enum: ["text", "html"], description: "Output format: 'text' (default, clean readable text) or 'html' (outerHTML)." },
+            max_chars: { type: "number", description: "Maximum number of characters to return (default: 30000, max: 100000)." },
+            offset: { type: "number", description: "Character offset for paginating long content (default: 0)." },
+            include_shadow: { type: "boolean", description: "Whether to traverse open Shadow DOM roots (default: true)." },
+            ...TAB_ISOLATION_PROPS,
+          },
+        },
+      },
+      {
         name: "browse_click",
         description: "Click a button, link or interactive element on the browser page (CSS selector or exact coordinates).",
         inputSchema: {
@@ -579,6 +594,40 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: "text",
               text: sections.join("\n"),
+            },
+          ],
+        };
+      }
+
+      if (name === "browse_get_text") {
+        const payload = withTabIsolation({}, args);
+        if (args?.selector) payload.selector = String(args.selector);
+        if (args?.format) payload.format = String(args.format);
+        if (args?.max_chars !== undefined) payload.max_chars = Number(args.max_chars);
+        if (args?.offset !== undefined) payload.offset = Number(args.offset);
+        if (args?.include_shadow !== undefined) payload.include_shadow = Boolean(args.include_shadow);
+
+        const res = await sendCmd("/get_text", payload);
+        if (res.error) {
+          return { isError: true, content: [{ type: "text", text: `Get text failed: ${res.error}` }] };
+        }
+        const startPos = res.offset ?? 0;
+        const retLen = res.returned_length ?? (res.text ? res.text.length : 0);
+        const totalLen = res.total_length ?? retLen;
+        const header = [
+          `${tabTag(res)}Page Title: ${res.title}`,
+          `URL: ${res.url}`,
+        ];
+        if (res.selector) header.push(`Selector: ${res.selector}`);
+        header.push(`Format: ${res.format || "text"} | Chars: ${startPos}..${startPos + retLen} of ${totalLen}`);
+        if (res.truncated) {
+          header.push(`Note: Output truncated. Call browse_get_text again with offset: ${startPos + retLen} to read the next chunk.`);
+        }
+        return {
+          content: [
+            {
+              type: "text",
+              text: `${header.join("\n")}\n\n${res.text || ""}`,
             },
           ],
         };

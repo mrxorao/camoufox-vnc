@@ -1793,6 +1793,179 @@ def main():
                             "text": (text or "")[:25000]
                         }
 
+                    elif endpoint == '/get_text':
+                        selector = (data.get('selector') or '').strip() or None
+                        fmt = (data.get('format') or 'text').strip().lower()
+                        if fmt not in ('text', 'html'):
+                            fmt = 'text'
+                        include_shadow = bool(data.get('include_shadow', True))
+                        try:
+                            max_chars = max(100, min(int(data.get('max_chars', 30000)), 100000))
+                        except Exception:
+                            max_chars = 30000
+                        try:
+                            offset = max(0, int(data.get('offset', 0)))
+                        except Exception:
+                            offset = 0
+
+                        extract_js = r'''(opts) => {
+                          const findInShadows = (root, sel) => {
+                            if (!root) return null;
+                            try {
+                              const direct = root.querySelector(sel);
+                              if (direct) return direct;
+                            } catch (e) {
+                              throw e;
+                            }
+                            const all = root.querySelectorAll ? root.querySelectorAll('*') : [];
+                            for (const el of all) {
+                              if (el.shadowRoot) {
+                                const found = findInShadows(el.shadowRoot, sel);
+                                if (found) return found;
+                              }
+                            }
+                            return null;
+                          };
+
+                          let target = null;
+                          if (opts.selector) {
+                            target = document.querySelector(opts.selector);
+                            if (!target && opts.includeShadow) {
+                              target = findInShadows(document, opts.selector);
+                            }
+                            if (!target) {
+                              return { found: false };
+                            }
+                          } else {
+                            target = document.body || document.documentElement;
+                            if (!target) {
+                              return { found: true, content: "" };
+                            }
+                          }
+
+                          if (opts.format === "html") {
+                            return { found: true, content: target.outerHTML || target.innerHTML || "" };
+                          }
+
+                          if (!opts.includeShadow) {
+                            return { found: true, content: (target.innerText || target.textContent || "").trim() };
+                          }
+
+                          const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+                          const BLOCK_TAGS = new Set([
+                            "P", "DIV", "SECTION", "ARTICLE", "MAIN", "ASIDE", "HEADER", "FOOTER",
+                            "NAV", "LI", "UL", "OL", "TR", "H1", "H2", "H3", "H4", "H5", "H6",
+                            "BR", "HR", "PRE", "BLOCKQUOTE", "DD", "DT", "TABLE"
+                          ]);
+                          const chunks = [];
+
+                          const isHidden = (el) => {
+                            if (!el || el.nodeType !== 1) return false;
+                            if (el.hidden || el.getAttribute("aria-hidden") === "true") return true;
+                            try {
+                              const cs = window.getComputedStyle(el);
+                              if (cs && (cs.display === "none" || cs.visibility === "hidden")) return true;
+                            } catch (e) {}
+                            return false;
+                          };
+
+                          const walk = (node, inPre) => {
+                            if (!node) return;
+                            if (node.nodeType === 3) {
+                              const raw = node.nodeValue || "";
+                              if (inPre) {
+                                chunks.push(raw);
+                              } else {
+                                const collapsed = raw.replace(/\s+/g, " ");
+                                if (collapsed.trim() || chunks.length > 0) {
+                                  chunks.push(collapsed);
+                                }
+                              }
+                              return;
+                            }
+                            if (node.nodeType !== 1 && node.nodeType !== 11) return;
+
+                            if (node.nodeType === 1) {
+                              const tag = node.tagName;
+                              if (SKIP_TAGS.has(tag) || isHidden(node)) return;
+                              if (tag === "BR" || tag === "HR") {
+                                chunks.push("\n");
+                                return;
+                              }
+                              const isBlock = BLOCK_TAGS.has(tag);
+                              const nextPre = inPre || tag === "PRE" || tag === "CODE";
+                              if (isBlock) chunks.push("\n");
+
+                              if (node.shadowRoot) {
+                                for (const child of node.shadowRoot.childNodes) {
+                                  walk(child, nextPre);
+                                }
+                              }
+                              for (const child of node.childNodes) {
+                                walk(child, nextPre);
+                              }
+
+                              if (tag === "TD" || tag === "TH") {
+                                chunks.push("\t");
+                              } else if (isBlock) {
+                                chunks.push("\n");
+                              }
+                              return;
+                            }
+
+                            for (const child of node.childNodes) {
+                              walk(child, inPre);
+                            }
+                          };
+
+                          walk(target, false);
+                          let textOut = chunks
+                            .join("")
+                            .replace(/[ \t]+\n/g, "\n")
+                            .replace(/\n[ \t]+/g, "\n")
+                            .replace(/\n{3,}/g, "\n\n")
+                            .trim();
+
+                          if (!textOut) {
+                            textOut = (target.innerText || target.textContent || "").trim();
+                          }
+                          return { found: true, content: textOut };
+                        }'''
+
+                        try:
+                            res = curr_page.evaluate(extract_js, {
+                                "selector": selector,
+                                "format": fmt,
+                                "includeShadow": include_shadow
+                            })
+                        except Exception as e:
+                            result_holder["http_status"] = 400
+                            result_holder["payload"] = {"error": f"Failed to extract text: {str(e)}"}
+                            continue
+
+                        if not isinstance(res, dict) or not res.get("found"):
+                            result_holder["http_status"] = 404
+                            result_holder["payload"] = {"error": f"Element not found for selector: {selector}"}
+                            continue
+
+                        full_text = res.get("content") or ""
+                        total_len = len(full_text)
+                        chunk = full_text[offset:offset + max_chars]
+                        truncated = (offset + len(chunk)) < total_len
+
+                        result_holder["payload"] = {
+                            "status": "ok",
+                            "url": curr_page.url,
+                            "title": safe_get_title(curr_page),
+                            "selector": selector,
+                            "format": fmt,
+                            "total_length": total_len,
+                            "offset": offset,
+                            "returned_length": len(chunk),
+                            "truncated": truncated,
+                            "text": chunk
+                        }
+
                     elif endpoint == '/click':
                         selector = data.get('selector')
                         x = data.get('x')
