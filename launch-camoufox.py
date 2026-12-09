@@ -1276,6 +1276,7 @@ def main():
                         break
 
                 consecutive_dead = 0
+                stuck_timeout = float(os.getenv("COMMAND_STUCK_TIMEOUT", "95.0"))
                 while running:
                     time.sleep(0.5)
                     if not is_browser_process_alive():
@@ -1287,6 +1288,19 @@ def main():
                             os._exit(0)
                     else:
                         consecutive_dead = 0
+
+                    cmd_started = status_cache.get("command_started_at")
+                    if status_cache.get("is_busy") and cmd_started and (time.time() - cmd_started) > stuck_timeout:
+                        elapsed = time.time() - cmd_started
+                        print(
+                            f"[Camoufox Watchdog] ⚠️ Command '{status_cache.get('active_command')}' from "
+                            f"'{status_cache.get('active_client')}' stuck for {elapsed:.1f}s (> {stuck_timeout}s). "
+                            f"Auto-recovering by restarting Camoufox...",
+                            flush=True,
+                        )
+                        os.system("pkill -9 -f 'camoufox-bin' 2>/dev/null || true")
+                        cleanup_profile_locks(profile_dir)
+                        os._exit(1)
 
             threading.Thread(target=browser_watchdog, daemon=True).start()
 
@@ -1320,6 +1334,7 @@ def main():
                 status_cache["is_busy"] = True
                 status_cache["active_client"] = req.client_id
                 status_cache["active_command"] = req.endpoint
+                status_cache["command_started_at"] = req.started_at
                 status_cache["queue_length"] = command_queue.qsize()
 
                 print(f"[Camoufox Lock] 🔒 Lock acquired by '{req.client_id}' for '{req.endpoint}' (waited: {wait_time:.2f}s, in queue: {command_queue.qsize()})", flush=True)
@@ -2983,6 +2998,7 @@ def main():
                     status_cache["is_busy"] = False
                     status_cache["active_client"] = None
                     status_cache["active_command"] = None
+                    status_cache["command_started_at"] = None
                     status_cache["queue_length"] = command_queue.qsize()
                     req.done_event.set()
 
