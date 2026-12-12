@@ -1251,6 +1251,24 @@ def main():
                     pass
             threading.Thread(target=ensure_window_focus, daemon=True).start()
 
+            # Auto-backfill GeoIP in background for any container that has a proxy but geo=None
+            def backfill_missing_container_geo():
+                time.sleep(4.0)
+                try:
+                    proxies_map = load_container_proxies(profile_dir)
+                    for cs_id, cfg in list(proxies_map.items()):
+                        if isinstance(cfg, dict) and cfg.get("host") and not cfg.get("geo"):
+                            geo = detect_proxy_geo(cfg, auto_geo=True)
+                            if geo:
+                                latest_map = load_container_proxies(profile_dir)
+                                if cs_id in latest_map and isinstance(latest_map[cs_id], dict) and not latest_map[cs_id].get("geo"):
+                                    latest_map[cs_id]["geo"] = geo
+                                    save_container_proxies(latest_map, profile_dir)
+                                    print(f"[Camoufox GeoIP] Auto-backfilled geo for '{cs_id}': {geo.get('country')}, {geo.get('timezone')}, {geo.get('locale')}", flush=True)
+                except Exception as e_geo:
+                    print(f"[Camoufox GeoIP Warning] Background backfill failed: {e_geo}", flush=True)
+            threading.Thread(target=backfill_missing_container_geo, daemon=True).start()
+
             # Fully reliable check of the main Camoufox process via /proc
             def is_browser_process_alive():
                 try:
