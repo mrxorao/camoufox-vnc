@@ -453,22 +453,29 @@ def detect_proxy_geo(proxy_cfg, explicit_timezone=None, explicit_locale=None, au
     return geo if geo else None
 
 
-def build_geo_init_script(geo):
-    if not isinstance(geo, dict):
-        return None
-    if not (geo.get("timezone") or geo.get("locale") or isinstance(geo.get("lat"), (int, float))):
+def build_geo_init_script(geo, user_agent=None):
+    geo_dict = geo if isinstance(geo, dict) else {}
+    ua_str = str(user_agent or "").strip() or None
+    if not (geo_dict.get("timezone") or geo_dict.get("locale") or isinstance(geo_dict.get("lat"), (int, float)) or ua_str):
         return None
     payload = json.dumps({
-        "timezone": geo.get("timezone"),
-        "locale": geo.get("locale"),
-        "languages": geo.get("languages") or ([geo["locale"], geo["locale"].split("-")[0]] if geo.get("locale") else None),
-        "lat": geo.get("lat") if isinstance(geo.get("lat"), (int, float)) else None,
-        "lon": geo.get("lon") if isinstance(geo.get("lon"), (int, float)) else None,
+        "timezone": geo_dict.get("timezone"),
+        "locale": geo_dict.get("locale"),
+        "languages": geo_dict.get("languages") or ([geo_dict["locale"], geo_dict["locale"].split("-")[0]] if geo_dict.get("locale") else None),
+        "lat": geo_dict.get("lat") if isinstance(geo_dict.get("lat"), (int, float)) else None,
+        "lon": geo_dict.get("lon") if isinstance(geo_dict.get("lon"), (int, float)) else None,
+        "userAgent": ua_str,
     })
     return f"""(() => {{
   try {{
     const cfg = {payload};
     window.__camoufoxGeoApplied = true;
+    if (cfg.userAgent) {{
+      Object.defineProperty(Navigator.prototype, "userAgent", {{
+        get: () => cfg.userAgent,
+        configurable: true
+      }});
+    }}
     if (cfg.locale) {{
       Object.defineProperty(Navigator.prototype, "language", {{
         get: () => cfg.locale,
@@ -617,6 +624,7 @@ def get_containers_list(profile_dir=None):
         c_copy = dict(c)
         c_copy["proxy"] = mask_proxy_config(pcfg)
         c_copy["data_saver"] = (pcfg.get("data_saver") or "off") if isinstance(pcfg, dict) else "off"
+        c_copy["user_agent"] = (pcfg.get("user_agent") or None) if isinstance(pcfg, dict) else None
         c_copy["geo"] = pcfg.get("geo") if isinstance(pcfg, dict) else None
         enriched.append(c_copy)
     return enriched
@@ -1534,7 +1542,7 @@ def main():
                                     continue
 
                                 page_containers[container_page] = ident["name"]
-                                geo_js = build_geo_init_script(ident.get("geo"))
+                                geo_js = build_geo_init_script(ident.get("geo"), ident.get("user_agent"))
                                 if geo_js:
                                     try:
                                         container_page.add_init_script(geo_js)
@@ -2453,7 +2461,7 @@ def main():
                                 continue
 
                             page_containers[new_p] = ident["name"]
-                            geo_js = build_geo_init_script(ident.get("geo"))
+                            geo_js = build_geo_init_script(ident.get("geo"), ident.get("user_agent"))
                             if geo_js:
                                 try:
                                     new_p.add_init_script(geo_js)
@@ -2643,6 +2651,7 @@ def main():
                         c_lat = data.get('latitude') if data.get('latitude') is not None else data.get('lat')
                         c_lon = data.get('longitude') if data.get('longitude') is not None else data.get('lon')
                         c_data_saver = str(data.get('data_saver') or 'off').strip().lower()
+                        c_user_agent = str(data.get('user_agent') or '').strip() or None
                         if c_data_saver not in VALID_DATA_SAVER_MODES:
                             result_holder["http_status"] = 400
                             result_holder["payload"] = {"error": f"Invalid data_saver mode '{c_data_saver}'. Valid modes: {', '.join(sorted(VALID_DATA_SAVER_MODES))}."}
@@ -2693,12 +2702,14 @@ def main():
                                     result_holder["http_status"] = 400
                                     result_holder["payload"] = {"error": str(ve)}
                                     continue
-                                if (parsed_proxy or geo_profile or c_data_saver != "off") and store_id:
+                                if (parsed_proxy or geo_profile or c_data_saver != "off" or c_user_agent) and store_id:
                                     entry = dict(parsed_proxy) if parsed_proxy else {}
                                     if geo_profile:
                                         entry["geo"] = geo_profile
                                     if c_data_saver != "off":
                                         entry["data_saver"] = c_data_saver
+                                    if c_user_agent:
+                                        entry["user_agent"] = c_user_agent
                                     proxies = load_container_proxies(profile_dir)
                                     proxies[store_id] = entry
                                     save_container_proxies(proxies, profile_dir)
@@ -2706,10 +2717,12 @@ def main():
                                     created["proxy"] = mask_proxy_config(parsed_proxy)
                                     created["geo"] = geo_profile
                                     created["data_saver"] = c_data_saver
+                                    created["user_agent"] = c_user_agent
                                 else:
                                     created["proxy"] = None
                                     created["geo"] = None
                                     created["data_saver"] = "off"
+                                    created["user_agent"] = None
                                 result_holder["payload"] = {"status": "ok", "container": created}
 
                     elif endpoint == '/containers/proxy':
@@ -2722,6 +2735,8 @@ def main():
                         c_lat = data.get('latitude') if data.get('latitude') is not None else data.get('lat')
                         c_lon = data.get('longitude') if data.get('longitude') is not None else data.get('lon')
                         c_data_saver_raw = data.get('data_saver')
+                        c_ua_provided = 'user_agent' in data
+                        c_user_agent = str(data.get('user_agent') or '').strip() if c_ua_provided else None
                         if c_data_saver_raw is not None:
                             c_data_saver = str(c_data_saver_raw).strip().lower()
                             if c_data_saver not in VALID_DATA_SAVER_MODES:
@@ -2796,6 +2811,12 @@ def main():
                                     else:
                                         existing_entry["data_saver"] = c_data_saver
 
+                                if c_ua_provided:
+                                    if not c_user_agent:
+                                        existing_entry.pop("user_agent", None)
+                                    else:
+                                        existing_entry["user_agent"] = c_user_agent
+
                                 if not existing_entry:
                                     proxies.pop(store_id, None)
                                 else:
@@ -2806,12 +2827,14 @@ def main():
                                 masked = mask_proxy_config(existing_entry if existing_entry.get("host") else None)
                                 eff_geo = existing_entry.get("geo")
                                 eff_ds = existing_entry.get("data_saver") or "off"
+                                eff_ua = existing_entry.get("user_agent") or None
                                 geo_desc = ""
                                 if eff_geo:
                                     parts = [x for x in [eff_geo.get("country"), eff_geo.get("timezone"), eff_geo.get("locale")] if x]
                                     if parts:
                                         geo_desc = f" | Geo: {', '.join(parts)}"
                                 ds_desc = f" | Data saver: {eff_ds}" if eff_ds != "off" else ""
+                                ua_desc = f" | UA: {eff_ua[:40]}..." if eff_ua else ""
                                 result_holder["payload"] = {
                                     "status": "ok",
                                     "container": ident["name"],
@@ -2819,7 +2842,8 @@ def main():
                                     "proxy": masked,
                                     "geo": eff_geo,
                                     "data_saver": eff_ds,
-                                    "message": f"Container '{ident['name']}' updated — Proxy: {masked or 'default'}{geo_desc}{ds_desc}."
+                                    "user_agent": eff_ua,
+                                    "message": f"Container '{ident['name']}' updated — Proxy: {masked or 'default'}{geo_desc}{ds_desc}{ua_desc}."
                                 }
 
                     elif endpoint == '/containers/delete':

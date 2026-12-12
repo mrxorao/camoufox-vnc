@@ -88,6 +88,19 @@
         </select>
       </div>
 
+      <div class="field">
+        <label for="fUaPreset">User-Agent (opcional)</label>
+        <select id="fUaPreset">
+          <option value="">Padrão nativo do Camoufox (recomendado)</option>
+          <option value="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0">Firefox 136 — Windows</option>
+          <option value="Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0">Firefox 136 — Linux</option>
+          <option value="Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:136.0) Gecko/20100101 Firefox/136.0">Firefox 136 — macOS</option>
+          <option value="Mozilla/5.0 (Android 14; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0">Firefox 136 — Android Mobile</option>
+          <option value="__custom__">Personalizado...</option>
+        </select>
+        <input id="fUserAgent" type="text" placeholder="Vazio = nativo do Camoufox (evita Chrome/Safari em sites anti-bot)" style="margin-top:6px;" />
+      </div>
+
       <details class="advanced">
         <summary>GeoIP / Timezone / GPS (opcional)</summary>
         <div class="advanced-body">

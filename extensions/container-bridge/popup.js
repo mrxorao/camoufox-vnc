@@ -88,6 +88,8 @@ function showCreateForm() {
   el("fIcon").value = "fingerprint";
   el("fProxy").value = "";
   el("fDataSaver").value = "off";
+  el("fUaPreset").value = "";
+  el("fUserAgent").value = "";
   el("fAutoGeo").checked = true;
   el("fTimezone").value = "";
   el("fLocale").value = "";
@@ -111,6 +113,10 @@ function showEditForm(c) {
     ? `Atual: ${c.proxy} (deixa vazio para manter)`
     : "http://user:pass@host:port ou socks5://host:1080";
   el("fDataSaver").value = c.data_saver || "off";
+  const curUa = c.user_agent || "";
+  const presetOpts = [...el("fUaPreset").options].map((o) => o.value);
+  el("fUaPreset").value = curUa ? (presetOpts.includes(curUa) ? curUa : "__custom__") : "";
+  el("fUserAgent").value = curUa;
   el("fAutoGeo").checked = true;
   const g = c.geo || {};
   el("fTimezone").value = g.timezone || "";
@@ -195,6 +201,12 @@ function renderContainers(list) {
         meta.appendChild(geoLine);
       }
     }
+    if (c.user_agent) {
+      const uaLine = document.createElement("div");
+      uaLine.innerHTML = `<strong>UA:</strong> `;
+      uaLine.appendChild(document.createTextNode(c.user_agent.length > 52 ? c.user_agent.slice(0, 52) + "…" : c.user_agent));
+      meta.appendChild(uaLine);
+    }
     card.appendChild(meta);
 
     const actions = document.createElement("div");
@@ -276,6 +288,14 @@ async function refreshContainers() {
 el("btnRefresh").addEventListener("click", refreshContainers);
 el("btnNew").addEventListener("click", showCreateForm);
 el("btnCancel").addEventListener("click", showListView);
+el("fUaPreset").addEventListener("change", () => {
+  const v = el("fUaPreset").value;
+  if (v !== "__custom__") {
+    el("fUserAgent").value = v;
+  } else {
+    el("fUserAgent").focus();
+  }
+});
 
 el("btnRemoveProxy").addEventListener("click", async () => {
   const name = el("editOriginalName").value;
@@ -307,6 +327,7 @@ el("containerForm").addEventListener("submit", async (ev) => {
   try {
     const proxyVal = el("fProxy").value.trim();
     const dsVal = el("fDataSaver").value;
+    const uaVal = el("fUserAgent").value.trim();
     const autoGeo = el("fAutoGeo").checked;
     const tzVal = el("fTimezone").value.trim();
     const locVal = el("fLocale").value.trim();
@@ -326,6 +347,7 @@ el("containerForm").addEventListener("submit", async (ev) => {
         data_saver: dsVal,
       };
       if (proxyVal) payload.proxy = proxyVal;
+      if (uaVal) payload.user_agent = uaVal;
       if (tzVal) payload.timezone = tzVal;
       if (locVal) payload.locale = locVal;
       if (latStr && lonStr) {
@@ -340,8 +362,10 @@ el("containerForm").addEventListener("submit", async (ev) => {
         container: origName,
         auto_geo: autoGeo,
         data_saver: dsVal,
+        user_agent: uaVal,
       };
       if (proxyVal) payload.proxy = proxyVal;
+      if (uaVal) payload.user_agent = uaVal;
       if (tzVal) payload.timezone = tzVal;
       if (locVal) payload.locale = locVal;
       if (latStr && lonStr) {

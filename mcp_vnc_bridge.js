@@ -392,6 +392,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               enum: ["off", "smart", "media", "images", "aggressive"],
               description: "Optional proxy bandwidth saver mode (0 bytes sent through proxy for blocked resources): 'off' (default), 'smart' (blocks media + ads/trackers, safest for anti-bot), 'media' (videos/audio only), 'images' (images + media + trackers), 'aggressive' (images + media + fonts + trackers). Never blocks CAPTCHA/Cloudflare verification domains.",
             },
+            user_agent: {
+              type: "string",
+              description: "Optional custom User-Agent override for this container (applied to both HTTP User-Agent header and navigator.userAgent). Omit to keep Camoufox's native C++ fingerprint.",
+            },
           },
           required: ["name"],
         },
@@ -431,6 +435,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "string",
               enum: ["off", "smart", "media", "images", "aggressive"],
               description: "Optional proxy bandwidth saver mode: 'off', 'smart', 'media', 'images', or 'aggressive'.",
+            },
+            user_agent: {
+              type: "string",
+              description: "Optional custom User-Agent override for this container. Pass empty string '' to restore Camoufox's native User-Agent.",
             },
           },
           required: ["container"],
@@ -899,6 +907,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (args.latitude !== undefined) payload.latitude = Number(args.latitude);
         if (args.longitude !== undefined) payload.longitude = Number(args.longitude);
         if (args.data_saver) payload.data_saver = args.data_saver;
+        if (args.user_agent) payload.user_agent = args.user_agent;
         const res = await sendCmd("/containers/create", payload);
         if (res.error) {
           return { isError: true, content: [{ type: "text", text: `Failed to create container: ${res.error}` }] };
@@ -925,6 +934,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (args.latitude !== undefined) payload.latitude = Number(args.latitude);
         if (args.longitude !== undefined) payload.longitude = Number(args.longitude);
         if (args.data_saver) payload.data_saver = args.data_saver;
+        if (args.user_agent !== undefined) payload.user_agent = args.user_agent;
         const res = await sendCmd("/containers/proxy", payload);
         if (res.error) {
           return { isError: true, content: [{ type: "text", text: `Failed to set container proxy: ${res.error}` }] };

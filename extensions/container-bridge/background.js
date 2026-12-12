@@ -186,19 +186,24 @@ browser.proxy.onRequest.addListener(
   { urls: ["<all_urls>"] }
 );
 
-// Per-container Accept-Language header matching proxy geo locale
+// Per-container Accept-Language and User-Agent headers
 browser.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
     if (!details || isLocalUrl(details.url)) return {};
     const storeId = details.cookieStoreId;
     const cfg = storeId ? proxyByCookieStoreId[storeId] : null;
     const acceptLang = cfg && cfg.geo && cfg.geo.acceptLanguage;
-    if (!acceptLang || !Array.isArray(details.requestHeaders)) return {};
+    const customUA = cfg && cfg.user_agent ? String(cfg.user_agent).trim() : "";
+    if ((!acceptLang && !customUA) || !Array.isArray(details.requestHeaders)) return {};
 
-    const headers = details.requestHeaders.filter(
-      (h) => (h.name || "").toLowerCase() !== "accept-language"
-    );
-    headers.push({ name: "Accept-Language", value: acceptLang });
+    const headers = details.requestHeaders.filter((h) => {
+      const n = (h.name || "").toLowerCase();
+      if (acceptLang && n === "accept-language") return false;
+      if (customUA && n === "user-agent") return false;
+      return true;
+    });
+    if (acceptLang) headers.push({ name: "Accept-Language", value: acceptLang });
+    if (customUA) headers.push({ name: "User-Agent", value: customUA });
     return { requestHeaders: headers };
   },
   { urls: ["<all_urls>"] },
