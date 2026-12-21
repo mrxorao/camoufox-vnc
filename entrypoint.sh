@@ -10,8 +10,8 @@ ln -sf /data/downloads /root/Downloads
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 rm -f /root/profile/.parentlock /root/profile/lock /root/profile/.startup-incomplete
 
-# Auto-update on boot: if AUTO_UPDATE=true, update Camoufox and the C++ binaries
-if [ "${AUTO_UPDATE:-true}" = "true" ]; then
+# Auto-update on boot: disabled by default to keep the pinned Camoufox version stable
+if [ "${AUTO_UPDATE:-false}" = "true" ]; then
     echo "============================================================"
     echo "  🔄 [Auto-Update] Checking for the latest Camoufox version..."
     (

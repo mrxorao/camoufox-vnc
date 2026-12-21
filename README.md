@@ -152,7 +152,7 @@ Add to your MCP config file (`mcp_config.json` or `claude_desktop_config.json`):
 | `RESOLUTION_HEIGHT` | Virtual screen height | `768` |
 | `TZ` | System timezone | `Europe/Lisbon` |
 | `OS_SPOOF` | Emulated OS for anti-detection (`windows`, `macos`, `linux`) | `windows` |
-| `AUTO_UPDATE` | Auto-update Camoufox on boot | `true` |
+| `AUTO_UPDATE` | Auto-update Camoufox on boot | `false` |
 | `START_URL` | Page opened on startup | `https://duckduckgo.com` |
 | `VNC_PASSWORD` | VNC access password (optional) | *(empty)* |
 | `CAMOUFOX_API_KEY` | Optional API key (`X-API-Key`) for HTTP API protection | *(empty)* |
