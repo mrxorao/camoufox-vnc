@@ -2611,20 +2611,25 @@ def main():
                         if ext_res.get("ok") and isinstance(ext_res.get("tabs"), list):
                             ext_tabs = ext_res["tabs"]
                         tabs_list = []
+                        matched_ext_indices = set()
                         for idx, p in enumerate(active_pages):
                             owner_sid = next((sid for sid, sp in session_tabs.items() if sp == p), None)
                             c_name = page_containers.get(p)
                             c_store = None
-                            if idx < len(ext_tabs) and ext_tabs[idx].get("url") == p.url:
-                                c_store = ext_tabs[idx].get("cookieStoreId")
-                                if ext_tabs[idx].get("container"):
-                                    c_name = ext_tabs[idx]["container"]
+                            matched_ext_idx = None
+                            if idx < len(ext_tabs) and idx not in matched_ext_indices and ext_tabs[idx].get("url") == p.url:
+                                matched_ext_idx = idx
                             else:
-                                match_t = next((t for t in ext_tabs if t.get("url") == p.url), None)
-                                if match_t:
-                                    c_store = match_t.get("cookieStoreId")
-                                    if match_t.get("container"):
-                                        c_name = match_t["container"]
+                                for e_idx, t in enumerate(ext_tabs):
+                                    if e_idx not in matched_ext_indices and t.get("url") == p.url:
+                                        matched_ext_idx = e_idx
+                                        break
+                            if matched_ext_idx is not None:
+                                matched_ext_indices.add(matched_ext_idx)
+                                t = ext_tabs[matched_ext_idx]
+                                c_store = t.get("cookieStoreId")
+                                if t.get("container"):
+                                    c_name = t["container"]
                             tabs_list.append({
                                 "index": idx,
                                 "url": p.url,
@@ -2632,7 +2637,22 @@ def main():
                                 "is_active": idx == active_tab_index,
                                 "session_id": owner_sid,
                                 "container": c_name,
-                                "cookieStoreId": c_store
+                                "cookieStoreId": c_store,
+                                "playwright_attached": True
+                            })
+                        for e_idx, t in enumerate(ext_tabs):
+                            if e_idx in matched_ext_indices:
+                                continue
+                            tabs_list.append({
+                                "index": None,
+                                "firefox_tab_id": t.get("id"),
+                                "url": t.get("url") or "",
+                                "title": t.get("title") or "",
+                                "is_active": bool(t.get("active")),
+                                "session_id": None,
+                                "container": t.get("container"),
+                                "cookieStoreId": t.get("cookieStoreId"),
+                                "playwright_attached": False
                             })
                         result_holder["payload"] = {"status": "ok", "tabs": tabs_list, "count": len(tabs_list)}
 
