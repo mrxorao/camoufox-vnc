@@ -55,7 +55,7 @@ RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir "camoufox[geoip]" playwright
+    pip install --no-cache-dir "camoufox[geoip]==0.5.9" playwright
 
 # Download the native Camoufox binaries (Gecko engine with C++ stealth)
 RUN python3 -m camoufox fetch

@@ -1285,7 +1285,7 @@ def main():
                         try:
                             with open(cmdline_file, "rb") as f:
                                 content = f.read().decode('utf-8', errors='ignore')
-                                if "camoufox-bin" in content and "-contentproc" not in content and "python" not in content:
+                                if ("camoufox-bin" in content or "camoucat-bin" in content) and "-contentproc" not in content and "python" not in content:
                                     return True
                         except Exception:
                             continue
@@ -1309,7 +1309,7 @@ def main():
                         consecutive_dead += 1
                         if consecutive_dead >= 2:  # 1 consecutive second without the main process
                             print("[Camoufox Watchdog] Main Camoufox process closed by the user. Restarting...", flush=True)
-                            os.system("pkill -9 -f 'camoufox-bin' 2>/dev/null || true")
+                            os.system("pkill -9 -f 'camoufox-bin|camoucat-bin' 2>/dev/null || true")
                             cleanup_profile_locks(profile_dir)
                             os._exit(0)
                     else:
@@ -1324,7 +1324,7 @@ def main():
                             f"Auto-recovering by restarting Camoufox...",
                             flush=True,
                         )
-                        os.system("pkill -9 -f 'camoufox-bin' 2>/dev/null || true")
+                        os.system("pkill -9 -f 'camoufox-bin|camoucat-bin' 2>/dev/null || true")
                         cleanup_profile_locks(profile_dir)
                         os._exit(1)
 
