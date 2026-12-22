@@ -63,8 +63,8 @@ RUN python3 -m camoufox fetch
 # Create profile, supervisor and Openbox config directories
 RUN mkdir -p /root/profile /data/downloads /var/log/supervisor /etc/supervisor/conf.d /etc/xdg/openbox /root/.config/openbox
 
-# Install xclip (Ctrl+V clipboard) and x11-xkb-utils (setxkbmap for reliable VNC keyboard layout)
-RUN apt-get update && apt-get install -y --no-install-recommends xclip x11-xkb-utils && rm -rf /var/lib/apt/lists/*
+# Install xclip (Ctrl+V clipboard), x11-xkb-utils, and TigerVNC (Xvnc replaces Xvfb+x11vnc for rock-solid keyboard/noVNC)
+RUN apt-get update && apt-get install -y --no-install-recommends xclip x11-xkb-utils tigervnc-standalone-server && rm -rf /var/lib/apt/lists/*
 
 # Copy Openbox config files
 COPY openbox-rc.xml /etc/xdg/openbox/rc.xml

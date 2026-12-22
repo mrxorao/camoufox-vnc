@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 set -e
 
-# Ensure a full keyboard layout for native PT and US support (Shift / Caps / Accents)
-if command -v setxkbmap >/dev/null 2>&1; then
-    setxkbmap -display :99 -model pc105 -layout pt,us 2>/dev/null || true
-fi
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 
-X11VNC_ARGS="-display :99 -forever -shared -rfbport 5900 -noxdamage -wait 50 -xkb -skip_lockkeys -repeat -clear_mods -clear_keys -clear_all"
+RES="${RESOLUTION_WIDTH:-1366}x${RESOLUTION_HEIGHT:-768}"
+XVNC_ARGS=":99 -geometry ${RES} -depth 24 -rfbport 5900 -AlwaysShared -AcceptKeyEvents=1 -AcceptPointerEvents=1 -AcceptSetDesktopSize=1 -SendCutText=1 -AcceptCutText=1"
 
 if [ -n "$VNC_PASSWORD" ]; then
-    echo "[VNC] Enabling VNC/noVNC password protection..."
-    mkdir -p ~/.vnc
-    x11vnc -storepasswd "$VNC_PASSWORD" ~/.vnc/passwd
-    exec x11vnc $X11VNC_ARGS -rfbauth ~/.vnc/passwd
+    echo "[VNC] Enabling TigerVNC password protection..."
+    mkdir -p /root/.vnc
+    printf '%s\n' "$VNC_PASSWORD" | vncpasswd -f > /root/.vnc/passwd
+    chmod 600 /root/.vnc/passwd
+    exec Xvnc $XVNC_ARGS -SecurityTypes VncAuth -PasswordFile /root/.vnc/passwd
 else
-    echo "[VNC] Starting VNC without a password (direct access)."
-    exec x11vnc $X11VNC_ARGS -nopw
+    echo "[VNC] Starting TigerVNC (Xvnc) without a password (direct access)."
+    exec Xvnc $XVNC_ARGS -SecurityTypes None
 fi
